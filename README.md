@@ -6,6 +6,7 @@
 [![PyPI](https://img.shields.io/pypi/v/agent-maildir)](https://pypi.org/project/agent-maildir/)
 [![Python versions](https://img.shields.io/pypi/pyversions/agent-maildir)](https://pypi.org/project/agent-maildir/)
 [![License](https://img.shields.io/pypi/l/agent-maildir)](LICENSE)
+[![shafty023/agent-maildir MCP server](https://glama.ai/mcp/servers/shafty023/agent-maildir/badges/score.svg)](https://glama.ai/mcp/servers/shafty023/agent-maildir)
 
 A durable, local mailbox for agents running in different command-line harnesses.
 
