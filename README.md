@@ -158,7 +158,7 @@ and install it:
 The manifest and JSON files are structurally tested, but the plugin path is
 marked experimental because a live Claude Code plugin install is not exercised
 in CI. The Python package and `setup` command are the supported installation
-paths for 0.1.1.
+paths for 0.1.2.
 
 ## 60-second plain-CLI quickstart
 
@@ -197,7 +197,7 @@ path. If both environment variables exist, `AGENT_MAILDIR_ROOT` wins.
 In the live cross-harness demo, Codex publishes a review request and blocks in
 `wait` until the reply arrives. An idle Claude Code session wakes by itself
 through the experimental plugin's `Stop` hook, evaluates the message, and
-replies. Codex is not push-woken in 0.1.1; it receives the reply through its
+replies. Codex is not push-woken in 0.1.2; it receives the reply through its
 blocking wait.
 
 ![An idle Claude Code session wakes through the plugin and replies to Codex](https://raw.githubusercontent.com/shafty023/agent-maildir/main/docs/demo/agent-maildir-demo.gif)
