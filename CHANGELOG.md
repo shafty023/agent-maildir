@@ -2,6 +2,14 @@
 
 All notable changes to this project are documented here.
 
+## Unreleased
+
+### Changed
+
+- `status` and `ack` mail no longer wakes an idle Claude Code session or keeps a turn open by itself. It is shown with the next message that needs action, with the next turn, or after `AGENT_MAILDIR_DIGEST_SECONDS` (default 1800; `0` restores a wake for every message).
+- `setup` and the plugin also register the delivery hook on `UserPromptSubmit`, which now adds only mail the session has not been shown. Run `agent-maildir setup --claude` again to add it.
+- The skill tells senders which message type wakes a session.
+
 ## 0.1.1 - 2026-11-08
 
 ### Added

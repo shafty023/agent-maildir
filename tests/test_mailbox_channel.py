@@ -450,6 +450,42 @@ class PushTests(unittest.TestCase):
         self.publish(subject="third")
         self.assertEqual(self.hook({**stop, "stop_hook_active": True}), "")
 
+    def test_status_and_ack_mail_does_not_block_stop_until_the_digest_is_due(self) -> None:
+        self.mail("attach", "--agent", "claude-sweep")
+        stop = {"hook_event_name": "Stop", "session_id": "session-a"}
+        sent = [self.publish(subject=kind, type=kind) for kind in ("status", "ack")]
+        self.assertEqual(self.hook(stop), "")
+        overdue = self.hook(stop, env={**self.env, "AGENT_MAILDIR_DIGEST_SECONDS": "0"})
+        for item in sent:
+            self.assertIn(item["message_id"], overdue)
+
+    def test_mail_that_needs_action_brings_waiting_mail_along(self) -> None:
+        self.mail("attach", "--agent", "claude-sweep")
+        stop = {"hook_event_name": "Stop", "session_id": "session-a"}
+        for kind in ("message", "decision", "request", "handoff", "alert"):
+            with self.subTest(kind=kind):
+                quiet = self.publish(subject="progress", type="status")
+                self.assertEqual(self.hook(stop), "")
+                loud = self.publish(subject=kind, type=kind)
+                reason = json.loads(self.hook(stop))["reason"]
+                self.assertIn(quiet["message_id"], reason)
+                self.assertIn(loud["message_id"], reason)
+
+    def test_waiting_mail_joins_the_next_turn_once(self) -> None:
+        self.mail("attach", "--agent", "claude-sweep")
+        prompt = {"hook_event_name": "UserPromptSubmit", "session_id": "session-a"}
+        sent = self.publish(subject="progress", type="status")
+        context = json.loads(self.hook(prompt))["hookSpecificOutput"]["additionalContext"]
+        self.assertIn(sent["message_id"], context)
+        self.assertIn('"summary": "done"', context)
+        self.assertEqual(self.hook(prompt), "")
+        self.assertEqual(self.mail("inbox", "--agent", "claude-sweep")["count"], 1)
+
+    def test_invalid_digest_setting_uses_the_default(self) -> None:
+        for value in ("", "soon", "nan", "-1"):
+            with self.subTest(value=value), mock.patch.dict(os.environ, {"AGENT_MAILDIR_DIGEST_SECONDS": value}):
+                self.assertEqual(hook_module.digest_seconds(), hook_module.DEFAULT_DIGEST_SECONDS)
+
     def test_environment_agent_still_works_without_attach(self) -> None:
         sent = self.publish()
         out = self.hook({"hook_event_name": "Stop", "session_id": "session-z"}, env={**self.env, "AGENT_MAILDIR_AGENT": "claude-sweep"})
@@ -498,6 +534,19 @@ class PushTests(unittest.TestCase):
         repeated = again.stderr.read()
         self.assertIn(second["message_id"], repeated)
         self.assertNotIn(sent["message_id"], repeated)
+
+    def test_watcher_holds_progress_mail_until_it_is_due(self) -> None:
+        self.mail("attach", "--agent", "claude-sweep")
+        process = self.watcher(env={**self.env, "AGENT_MAILDIR_DIGEST_SECONDS": "4"})
+        self.wait_for_watcher_lock()
+        first = self.publish(subject="step 1", type="status")
+        second = self.publish(subject="step 2", type="status")
+        with self.assertRaises(subprocess.TimeoutExpired):
+            process.wait(timeout=2)
+        self.assertEqual(process.wait(timeout=15), 2)
+        text = process.stderr.read()
+        self.assertIn(first["message_id"], text)
+        self.assertIn(second["message_id"], text)
 
     def test_watcher_delivers_mail_that_arrived_during_the_turn(self) -> None:
         self.mail("attach", "--agent", "claude-sweep")

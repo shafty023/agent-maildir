@@ -50,7 +50,7 @@ class MetadataTests(unittest.TestCase):
         self.assertEqual(marketplace["name"], "agent-maildir")
         self.assertEqual(marketplace["plugins"][0]["name"], "agent-maildir")
         self.assertIn("agent-maildir", mcp)
-        self.assertEqual(set(hooks["hooks"]), {"SessionStart", "Stop"})
+        self.assertEqual(set(hooks["hooks"]), {"SessionStart", "UserPromptSubmit", "Stop"})
         self.assertEqual(registry["name"], "io.github.shafty023/agent-maildir")
         self.assertEqual(registry["packages"][0]["identifier"], "agent-maildir")
         self.assertEqual(registry["packages"][0]["runtimeHint"], "uvx")

@@ -5,13 +5,21 @@
 No launch flag is needed. A session answers for an agent once it is attached
 (`agent-maildir attach`, or `join --attach`); the hooks then do the delivery:
 
-  mailbox_hook.py           SessionStart / UserPromptSubmit: list unread mail in context.
+  mailbox_hook.py           SessionStart: list unread mail in context.
+                            UserPromptSubmit: add mail not shown yet to the turn
+                            that is starting anyway.
                             Stop: keep Claude working when unread mail it has not
-                            been shown is waiting.
+                            been shown is due.
   mailbox_hook.py --watch   Configured with "asyncRewake": true on SessionStart and
                             Stop. Stays in the background while the session is idle
                             and exits 2 the moment new mail lands, which wakes Claude
                             with the message.
+
+Every wake makes the session read its whole context again, so mail that asks for
+nothing does not cause one by itself. Types `status` and `ack` wait until another
+message wakes the session, a turn starts, or the oldest has waited
+AGENT_MAILDIR_DIGEST_SECONDS (default 1800; 0 wakes at once). Everything waiting is
+then shown together. All other types are due immediately.
 
 Each message is shown to a session once; after that it stays in the inbox until
 acknowledged. Sessions with no attached agent exit immediately. A hook must
@@ -36,6 +44,8 @@ import agent_mail as mail  # noqa: E402
 MAX_BODY_CHARS = 4000
 WATCH_POLL_SECONDS = 1.0
 WATCH_MAX_SECONDS = 24 * 3600
+QUIET_TYPES = frozenset({"status", "ack"})
+DEFAULT_DIGEST_SECONDS = 1800.0
 CHANNEL_CONFIRMATION_TTL_SECONDS = mail.PRESENCE_TTL_SECONDS * 2
 
 GUIDANCE = (
@@ -71,6 +81,30 @@ def unread(agents: list[str]) -> list[tuple[str, dict[str, Any]]]:
                 break
             offset += len(page)
     return found
+
+
+def digest_seconds() -> float:
+    try:
+        value = float(os.environ.get("AGENT_MAILDIR_DIGEST_SECONDS", ""))
+    except ValueError:
+        return DEFAULT_DIGEST_SECONDS
+    return value if value >= 0 else DEFAULT_DIGEST_SECONDS  # also rejects NaN
+
+
+def due(fresh: list[tuple[str, dict[str, Any]]]) -> bool:
+    """True when unshown mail justifies a wake; status and ack mail may wait for company."""
+    limit = digest_seconds()
+    now = mail.utc_now()
+    for _, message in fresh:
+        if message.get("type") not in QUIET_TYPES:
+            return True
+        try:
+            age = (now - mail.parse_iso(str(message.get("created_at")))).total_seconds()
+        except (TypeError, ValueError):
+            return True
+        if abs(age) >= limit:  # a clock far off must not hold mail back
+            return True
+    return False
 
 
 def surfaced_file(root: Path, session: str) -> Path:
@@ -161,7 +195,7 @@ def watch(root: Path, session: str, on_scan: Callable[[], None] | None = None) -
                 fresh = [(agent, message) for agent, message in messages if str(message.get("id")) not in seen]
                 # Confirmation can arrive while unread mail is being scanned.
                 # Recheck at the wake boundary so one message cannot trigger both paths.
-                if fresh and not channel_confirmed(root, agents):
+                if due(fresh) and not channel_confirmed(root, agents):
                     mark_surfaced(root, session, fresh, {str(message.get("id")) for _, message in messages})
                     blocks = "\n\n".join(full(agent, message) for agent, message in fresh)
                     print(f"agent-maildir: {len(fresh)} new message(s) for this session.\n\n{blocks}\n\n{GUIDANCE}", file=sys.stderr)
@@ -186,13 +220,23 @@ def sync(root: Path, session: str, event: dict[str, Any]) -> int:
             return 0
         seen = load_surfaced(root, session)
         fresh = [(agent, message) for agent, message in messages if str(message.get("id")) not in seen]
-        if not fresh:
+        if not due(fresh):
             return 0
         mark_surfaced(root, session, fresh, still_unread)
         blocks = "\n\n".join(full(agent, message) for agent, message in fresh)
         print(json.dumps({"decision": "block", "reason": f"Unacknowledged agent-maildir messages:\n\n{blocks}\n\n{GUIDANCE}"}))
         return 0
-    if name in ("SessionStart", "UserPromptSubmit"):
+    if name == "UserPromptSubmit":
+        seen = load_surfaced(root, session)
+        fresh = [(agent, message) for agent, message in messages if str(message.get("id")) not in seen]
+        if not fresh:
+            return 0
+        mark_surfaced(root, session, fresh, still_unread)
+        blocks = "\n\n".join(full(agent, message) for agent, message in fresh)
+        context = f"agent-maildir: {len(fresh)} new message(s) for this session.\n\n{blocks}\n\n{GUIDANCE}"
+        print(json.dumps({"hookSpecificOutput": {"hookEventName": name, "additionalContext": context}}))
+        return 0
+    if name == "SessionStart":
         mark_surfaced(root, session, messages, still_unread)
         listing = "\n".join(one_line(agent, message) for agent, message in messages)
         context = f"agent-maildir: {len(messages)} unacknowledged message(s) for {', '.join(agents)}.\n{listing}\n{GUIDANCE}"

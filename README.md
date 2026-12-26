@@ -102,8 +102,8 @@ agent-maildir setup --claude --codex --dry-run
 agent-maildir setup --claude --codex
 ```
 
-`--claude` installs the Claude skill, idempotently merges `SessionStart` and
-`Stop` hooks, and registers the `agent-maildir-mcp` stdio server with
+`--claude` installs the Claude skill, idempotently merges `SessionStart`,
+`UserPromptSubmit` and `Stop` hooks, and registers the `agent-maildir-mcp` stdio server with
 `claude mcp add-json`. `--codex` installs the Codex skill and adds a delimited
 `[mcp_servers.agent-maildir]` block to `~/.codex/config.toml`. Use `--settings`,
 `--codex-config`, or `--project [path]` to choose explicit targets.
@@ -295,6 +295,10 @@ The core CLI remains generic. Claude-specific behavior lives in
 
 - hooks show unread mail at turn boundaries and can wake an idle attached
   session with `asyncRewake`;
+- `status` and `ack` mail never wakes a session by itself, because each wake
+  costs a full read of its context. It arrives with the next message that needs
+  action, with the next turn, or after `AGENT_MAILDIR_DIGEST_SECONDS` (default
+  1800; `0` wakes at once);
 - the optional MCP channel exposes mailbox tools and uses a probe nonce before
   it claims pushed events reach the model;
 - `CLAUDE_PID` gives reliable session identity when available. The fallback
@@ -310,6 +314,9 @@ required:
     "SessionStart": [{"hooks": [
       {"type": "command", "command": "agent-maildir-hook", "timeout": 10},
       {"type": "command", "command": "agent-maildir-hook --watch", "asyncRewake": true}
+    ]}],
+    "UserPromptSubmit": [{"hooks": [
+      {"type": "command", "command": "agent-maildir-hook", "timeout": 10}
     ]}],
     "Stop": [{"hooks": [
       {"type": "command", "command": "agent-maildir-hook", "timeout": 10},

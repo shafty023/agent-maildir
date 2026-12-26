@@ -137,13 +137,17 @@ session has already been shown.
 environment variable, and any agent bound by the same session's channel
 server.
 
-- Plain mode on `SessionStart`/`UserPromptSubmit` returns unread mail as
-  `additionalContext`; on `Stop` it returns `decision: block` with the full
-  text of unread messages the session has not been shown. It never blocks when
+- Unshown mail is due when it holds any type other than `status` or `ack`, or
+  when its oldest message is `AGENT_MAILDIR_DIGEST_SECONDS` old (default 1800;
+  `0` makes everything due at once). Due mail is delivered with all waiting mail.
+- Plain mode on `SessionStart` returns a list of all unread mail as
+  `additionalContext`; on `UserPromptSubmit` it returns the full text of
+  messages not shown yet, due or not; on `Stop` it returns `decision: block` with
+  the full text of unshown messages when they are due. It never blocks when
   `stop_hook_active` is set.
 - `--watch` mode is registered with `asyncRewake: true`. It takes a
   per-session lock (so a session has one watcher), then polls the unread
-  folder. On an unshown message it records it as shown, writes the message to
+  folder. When unshown mail is due it records it as shown, writes it to
   stderr, and exits 2, which wakes the model. It exits 0 when the session has
   no agents, when the Claude Code process is gone, or after 24 hours. While a
   confirmed channel is delivering for the session it stays quiet.

@@ -87,6 +87,17 @@ scheme, broker, or takeover integration.
 
 ## Send and receive
 
+Choose `--type` by what the recipient must do, because it decides whether an idle
+Claude Code session is woken. A wake makes that session read its whole context again.
+
+- `status`: progress or a receipt that asks for nothing. It waits up to 30 minutes
+  and arrives together with other mail.
+- `request`, `handoff`, `decision`, `alert` or `message`: work is finished and needs
+  review, someone is blocked, or an answer is needed. These wake the session at once.
+
+Do not send a `status` for every step; send one when the outcome changes. Never
+report finished or blocked work as `status`.
+
 Publish to a topic, a direct recipient, or both:
 
 ```bash
@@ -124,7 +135,7 @@ requested action has either completed or been explicitly rejected.
 ## Delivery into Claude Code
 
 A plain `claude` session receives mail once an agent is attached to it. No
-launch flag is involved. Two hooks in the user's Claude Code settings run
+launch flag is involved. Hooks in the user's Claude Code settings run
 `agent-maildir-hook`:
 
 ```json
@@ -132,14 +143,18 @@ launch flag is involved. Two hooks in the user's Claude Code settings run
 {"type": "command", "command": "agent-maildir-hook --watch", "asyncRewake": true}
 ```
 
-Both are registered on `SessionStart` and `Stop`.
+Both are registered on `SessionStart` and `Stop`; the first one also on
+`UserPromptSubmit`.
 
 - **While the session is idle**, the `--watch` hook waits in the background and
-  exits with code 2 the moment a message lands. Claude Code wakes the session
-  and shows it the message. When that turn ends, the hook arms itself again.
+  exits with code 2 the moment a message lands that needs action. Claude Code
+  wakes the session and shows it the message, with any mail that was waiting. When that turn ends, the hook arms itself again.
+- **`status` and `ack` mail does not wake a session by itself.** It is shown with
+  the next message that does, when the next turn starts, or once the oldest has
+  waited `AGENT_MAILDIR_DIGEST_SECONDS` (default 1800; `0` wakes at once).
 - **At turn boundaries**, the plain hook shows unread mail when a session
-  starts or resumes, and keeps Claude from ending a turn while mail it has not
-  been shown is waiting.
+  starts or resumes, adds new mail to a turn that is starting, and keeps Claude
+  from ending a turn while mail that needs action has not been shown.
 - A session is shown each message once. After that it stays in the inbox until
   acknowledged, and reappears when the session next starts.
 - Sessions with no attached agent are unaffected: both hooks exit immediately.
