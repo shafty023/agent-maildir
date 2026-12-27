@@ -88,6 +88,7 @@ class MetadataTests(unittest.TestCase):
                 continue
             self.assertRegex(action, r"^[^@]+@[0-9a-f]{40}$")
         ci, release = workflows
+        self.assertIn('  push:\n    branches: ["**"]', ci)
         self.assertEqual(ci.count("persist-credentials: false"), 2)
         self.assertIn("Install wheel in a clean venv", ci)
         self.assertIn("Verify tagged commit is on main", release)

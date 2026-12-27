@@ -3,6 +3,7 @@ name: test
 on:
   workflow_call:
   push:
+    branches: ["**"]  # tags run these tests through release.yml
   pull_request:
   workflow_dispatch:
 
